@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Description</key>
+    <string>Downloads the Logi Options+ offline installer (rtrouton's download recipe), wraps it in a package that installs it silently, and imports it into Munki.
+
+INSTALLER_OPTIONS holds the switches for the installer (run logioptionsplus_installer --help to list them). By default sign-in, analytics, Flow, Smart Actions, device recommendations, Actions Ring, LogiVoice and self-updates are turned off.</string>
+    <key>Identifier</key>
+    <string>com.github.gahel.munki.LogitechOptionsPlusOffline</string>
+    <key>Input</key>
+    <dict>
+        <key>NAME</key>
+        <string>Logi OptionsPlus</string>
+        <key>INSTALLER_OPTIONS</key>
+        <string>--sso No --analytics No --flow No --smartactions No --device-recommendation No --actions-ring No --logivoice No --update No</string>
+        <key>PKG_ID</key>
+        <string>com.github.gahel.LogitechOptionsPlusOffline</string>
+        <key>MUNKI_CATEGORY</key>
+        <string>Peripherals</string>
+        <key>MUNKI_REPO_SUBDIR</key>
+        <string>apps/logitech</string>
+        <key>pkginfo</key>
+        <dict>
+            <key>catalogs</key>
+            <array>
+                <string>testing</string>
+            </array>
+            <key>category</key>
+            <string>%MUNKI_CATEGORY%</string>
+            <key>developer</key>
+            <string>Logitech International S.A.</string>
+            <key>description</key>
+            <string>Logi Options+ by Logitech, for customizing Logitech mice and keyboards. No Logitech account needed.</string>
+            <key>display_name</key>
+            <string>Logi Options+</string>
+            <key>name</key>
+            <string>%NAME%</string>
+            <key>unattended_install</key>
+            <true/>
+            <key>uninstallable</key>
+            <true/>
+            <key>uninstall_method</key>
+            <string>uninstall_script</string>
+            <key>uninstall_script</key>
+            <string>#!/bin/bash
+updater="/Library/Application Support/Logitech.localized/LogiOptionsPlus/logioptionsplus_agent.app/Contents/Frameworks/logioptionsplus_updater.app/Contents/MacOS/logioptionsplus_updater"
+if [ -x "$updater" ]; then
+    "$updater" --full --uninstall
+fi
+if [ -d /Applications/logioptionsplus.app ]; then
+    echo "logioptionsplus.app is still installed"
+    exit 1
+fi
+/usr/sbin/pkgutil --forget %PKG_ID% &gt;/dev/null 2&gt;&amp;1
+exit 0
+</string>
+        </dict>
+    </dict>
+    <key>MinimumVersion</key>
+    <string>2.3</string>
+    <key>ParentRecipe</key>
+    <string>com.github.rtrouton.download.LogiOptionsPlusOffline</string>
+    <key>Process</key>
+    <array>
+        <dict>
+            <key>Processor</key>
+            <string>PlistReader</string>
+            <key>Arguments</key>
+            <dict>
+                <key>info_path</key>
+                <string>%found_filename%/Contents/Info.plist</string>
+                <key>plist_keys</key>
+                <dict>
+                    <key>CFBundleVersion</key>
+                    <string>version</string>
+                    <key>LSMinimumSystemVersion</key>
+                    <string>min_os_version</string>
+                </dict>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>PkgRootCreator</string>
+            <key>Arguments</key>
+            <dict>
+                <key>pkgroot</key>
+                <string>%RECIPE_CACHE_DIR%/pkgroot</string>
+                <key>pkgdirs</key>
+                <dict/>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>PkgRootCreator</string>
+            <key>Arguments</key>
+            <dict>
+                <key>pkgroot</key>
+                <string>%RECIPE_CACHE_DIR%/Scripts</string>
+                <key>pkgdirs</key>
+                <dict/>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>Copier</string>
+            <key>Arguments</key>
+            <dict>
+                <key>source_path</key>
+                <string>%found_filename%</string>
+                <key>destination_path</key>
+                <string>%RECIPE_CACHE_DIR%/Scripts/logioptionsplus_installer_offline.app</string>
+                <key>overwrite</key>
+                <true/>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>FileCreator</string>
+            <key>Arguments</key>
+            <dict>
+                <key>file_path</key>
+                <string>%RECIPE_CACHE_DIR%/Scripts/postinstall</string>
+                <key>file_mode</key>
+                <string>0755</string>
+                <key>file_content</key>
+                <string>#!/bin/bash
+# Installs Logi Options+ silently with the options chosen in the AutoPkg recipe
+script_dir=$(cd "$(dirname "$0")" &amp;&amp; pwd)
+
+# AppleDouble files from packaging would break the code signature of the installer
+/usr/bin/find "$script_dir" -name '._*' -delete
+
+"$script_dir/logioptionsplus_installer_offline.app/Contents/MacOS/logioptionsplus_installer" --quiet %INSTALLER_OPTIONS%
+rc=$?
+if [ $rc -ne 0 ]; then
+    echo "logioptionsplus_installer failed with exit code $rc"
+    exit $rc
+fi
+
+if [ ! -d /Applications/logioptionsplus.app ]; then
+    echo "logioptionsplus.app is missing after the installation"
+    exit 1
+fi
+exit 0
+</string>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>PkgCreator</string>
+            <key>Arguments</key>
+            <dict>
+                <key>pkg_request</key>
+                <dict>
+                    <key>pkgroot</key>
+                    <string>%RECIPE_CACHE_DIR%/pkgroot</string>
+                    <key>pkgname</key>
+                    <string>LogiOptionsPlusOffline-%version%</string>
+                    <key>pkgtype</key>
+                    <string>flat</string>
+                    <key>id</key>
+                    <string>%PKG_ID%</string>
+                    <key>version</key>
+                    <string>%version%</string>
+                    <key>scripts</key>
+                    <string>Scripts</string>
+                </dict>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>MunkiPkginfoMerger</string>
+            <key>Arguments</key>
+            <dict>
+                <key>additional_pkginfo</key>
+                <dict>
+                    <key>version</key>
+                    <string>%version%</string>
+                    <key>minimum_os_version</key>
+                    <string>%min_os_version%</string>
+                    <key>installs</key>
+                    <array>
+                        <dict>
+                            <key>type</key>
+                            <string>application</string>
+                            <key>path</key>
+                            <string>/Applications/logioptionsplus.app</string>
+                            <key>CFBundleIdentifier</key>
+                            <string>com.logi.optionsplus</string>
+                            <key>CFBundleShortVersionString</key>
+                            <string>%version%</string>
+                            <key>version_comparison_key</key>
+                            <string>CFBundleShortVersionString</string>
+                        </dict>
+                    </array>
+                </dict>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>MunkiImporter</string>
+            <key>Arguments</key>
+            <dict>
+                <key>pkg_path</key>
+                <string>%pkg_path%</string>
+                <key>repo_subdirectory</key>
+                <string>%MUNKI_REPO_SUBDIR%</string>
+            </dict>
+        </dict>
+        <dict>
+            <key>Processor</key>
+            <string>PathDeleter</string>
+            <key>Arguments</key>
+            <dict>
+                <key>path_list</key>
+                <array>
+                    <string>%RECIPE_CACHE_DIR%/pkgroot</string>
+                    <string>%RECIPE_CACHE_DIR%/Scripts</string>
+                    <string>%RECIPE_CACHE_DIR%/%VENDOR%</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
+</dict>
+</plist>
